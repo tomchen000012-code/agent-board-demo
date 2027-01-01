@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="color-scheme" content="light">
+<title>AI 多任务监控看板 · 浮岛书展</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#172846;--sub:#576983;--blue:#3456c5;--border:#dce4ef;--bg:#f3f6fa}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1370px;margin:auto;padding:26px 3.3%}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(21px,2.3vw,29px);line-height:1.35;letter-spacing:.01em}
+h2{font-size:17px}h3{font-size:14px}
+.flex,.spread,.brand,.tag,.person,.state{display:flex;align-items:center;gap:10px}
+.flex,.spread{flex-wrap:wrap}.spread{justify-content:space-between}
+button,select{cursor:pointer;font:inherit;font-size:13px;font-weight:550;color:var(--ink);background:#fff;border:1px solid #d6deeb;padding:8px 13px;border-radius:9px;transition:background .15s,border-color .15s}
+button:hover:not(:disabled),select:hover:not(:disabled){border-color:#869ad8;background:#f2f5ff}
+button:disabled,select:disabled{cursor:default;opacity:.55}
+button:focus-visible,select:focus-visible{outline:3px solid #d58216;outline-offset:2px;z-index:1}
+.primary{background:var(--blue);border-color:transparent;color:white}
+.primary:hover:not(:disabled){background:#2948a6;border-color:transparent}
+.brand{gap:13px}.brand svg{width:48px;height:48px}
+.kicker{color:#3859ae;font-weight:750;letter-spacing:.2em;font-size:10px;margin-bottom:3px}
+.tag{padding:5px 12px;font-size:12px;font-weight:600;border-radius:16px;background:#fff4db;color:#83501a;border:1px solid #efdbad;gap:6px}
+.tag:before,.state:before,.pulse:before{content:"";height:7px;width:7px;background:currentColor;border-radius:50%;display:inline-block}
+header{margin-bottom:21px}
+.sim{background:linear-gradient(115deg,#132743,#233961);border-radius:15px;padding:16px 21px;color:white;gap:14px}
+.sim b{font-size:16px}.sim small{font-size:12px;color:#cad6f2}.sim .flex{gap:8px}
+.sim button{color:#f1f5ff;background:#ffffff0d;border-color:#64769c}
+.sim button:hover:not(:disabled){background:#ffffff20;border-color:#a9bee8}
+.sim .go{background:#98efdb;color:#103640;border-color:#98efdb}
+.sim .go:hover:not(:disabled){background:#bef9eb}
+.pulse{color:#95efd5;display:inline-flex;align-items:center;font-size:12px;gap:7px}
+.pulse.dim{color:#ffd396}
+#notice{margin:10px 3px 0;font-size:13px;color:var(--sub)}
+#notice.alert{color:#92470b;font-weight:600}
+#stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin:15px 0}
+.stat{display:flex;align-items:center;gap:10px;text-align:left;border:1px solid var(--border);padding:14px 13px;border-radius:14px;min-width:0}
+.stat[aria-pressed=true]{border-color:#708adf;box-shadow:0 0 0 1px #708adf}
+.stat svg{width:34px;height:34px;border-radius:12px;padding:7px;background:var(--tint);color:var(--tone)}
+.stat b{font-size:24px;line-height:1.1;display:block;margin-top:3px}.stat span{font-size:12px;color:var(--sub)}.stat b{color:var(--ink)}
+.all{--tone:#4c56b8;--tint:#edf0ff}.running{--tone:#2159b6;--tint:#eaf2ff}
+.review{--tone:#97520a;--tint:#fff0d4}.input{--tone:#7344b2;--tint:#f2ebff}
+.failed{--tone:#b13943;--tint:#ffecef}.stopped,.unknown{--tone:#56647a;--tint:#eaeff6}
+.done{--tone:#137258;--tint:#def7ef}
+.board{display:grid;grid-template-columns:minmax(0,1.98fr) minmax(315px,1fr);gap:15px;align-items:start}
+.panel{background:white;border:1px solid var(--border);border-radius:16px;box-shadow:0 3px 6px #13294704;min-width:0}
+#listTop{padding:16px 17px 13px}
+#listTop small{font-size:12px;color:var(--sub);font-weight:500;margin-left:6px}
+#listTop .flex{gap:6px}select{padding:7px 9px;font-weight:500}
+#tasks{padding:0 10px 10px}
+.line{display:grid;width:100%;grid-template-columns:minmax(150px,1.9fr) minmax(70px,.76fr) minmax(76px,.76fr) minmax(86px,1fr) 12px;align-items:center;gap:8px;padding:12px 12px;text-align:left;font-weight:500;font-size:13px}
+.head{background:#f6f8fb;color:var(--sub);font-size:12px;border-radius:7px;padding-block:7px}
+.task{border:1px solid transparent;min-height:52px}
+.task[aria-pressed=true]{color:#203e97;border-color:#d4dffb;background:#edf3ff}
+.title{font-weight:600;display:flex;align-items:center;gap:9px}
+.title small{font-size:10px;font-weight:600;color:#677896;letter-spacing:.03em}
+.person{gap:7px;white-space:nowrap}
+.avatar{display:inline-grid;place-items:center;border-radius:9px;background:var(--tint);color:var(--tone);height:27px;width:27px}
+.avatar svg{width:17px;height:17px}
+.state{font-size:12px;font-weight:600;display:inline-flex;justify-self:start;padding:3px 9px;gap:6px;white-space:nowrap;border-radius:20px;background:var(--tint);color:var(--tone)}
+.state:before{width:6px;height:6px}
+.progress{display:flex;align-items:center;gap:7px;color:#425878;font-size:12px}
+.progress em{width:34px;text-align:right;font-style:normal}
+.track{height:6px;flex:1;background:#e8edf5;border-radius:15px;overflow:hidden}
+.track i{display:block;height:100%;background:var(--tone);border-radius:15px}
+.chev{font-size:20px;color:#8496b2}.task[aria-pressed=true] .chev{color:var(--blue)}
+#detail{padding:20px;scroll-margin-top:12px}#detail h2{margin-top:10px;font-size:20px}
+.muted{color:var(--sub);font-size:12px}.intro{margin:8px 0 12px;color:#465875;font-size:13px}
+#detail .progress{margin:10px 0 15px}#detail .track{height:8px}
+.sample{background:var(--tint);border-radius:12px;padding:14px;margin:14px 0 12px}
+.sample h3{color:var(--tone);margin-bottom:5px}
+.sample p{font-size:13px;line-height:1.75;overflow-wrap:anywhere}
+.actions{display:flex;flex-wrap:wrap;gap:8px}.actions button{flex:auto}
+.history{margin-top:18px;border-top:1px solid var(--border);padding-top:14px}
+ol{list-style:none;margin:12px 0 0;padding:0;max-height:220px;overflow:auto}
+li{display:flex;align-items:baseline;gap:10px;position:relative;padding:0 0 13px;font-size:13px}
+li:last-child{padding-bottom:2px}li:before{width:7px;height:7px;border-radius:50%;content:"";background:#bcc9da;flex-shrink:0}
+li:first-child:before{background:#4164cf}li small{color:var(--sub);font-size:11px;white-space:nowrap}
+.empty{text-align:center;padding:38px 12px;color:var(--sub)}.empty button{display:block;margin:12px auto}
+footer{color:var(--sub);font-size:12px;margin:16px 2px}
+dialog{padding:22px;border-radius:16px;color:var(--ink);border:0;max-width:min(500px,92vw)}
+dialog::backdrop{background:#092347a0}dialog p{margin:14px 0;line-height:1.8}
+#back{display:none}
+@media(max-width:1090px){main{padding:20px 2%}.stat{gap:10px;padding:12px}#detail{padding:16px}.board{grid-template-columns:minmax(0,1fr) 308px;gap:12px}.line{gap:6px;padding:10px 7px}.title{gap:5px}.title small{display:none}.person{gap:5px}}
+@media(max-width:920px){.board{grid-template-columns:minmax(0,1fr)}#back{display:block;margin-top:14px}.stat svg{display:none}.stat{justify-content:center;text-align:center}.title small{display:block}#detail{padding:19px}.sim{padding:16px}main{padding:18px 3%}}
+@media(max-width:620px){header{margin-bottom:14px}.brand svg{width:39px;height:39px}.brand{gap:9px}header .flex{width:100%;justify-content:space-between}#stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:12px 0}.stat{padding:10px 0;border-radius:10px}.stat b{font-size:21px}.stat span{font-size:11px}.sim .flex{gap:6px}.sim button{padding:7px 9px;font-size:12px}.sim{padding:13px}.sim b{font-size:15px}.sim .spread{width:100%}
+#listTop{padding:13px}#listTop .flex{width:100%}select{flex:1;min-width:0}.title small,.head{display:none}
+.task{grid-template-columns:minmax(0,1fr) auto 10px;grid-template-rows:auto auto;gap:6px 9px;padding:11px}.title{grid-row:1;grid-column:1;font-size:14px}.person{grid-column:1;grid-row:2;color:var(--sub);font-size:12px}
+.state{grid-column:2;grid-row:1}.task .progress{grid-column:2;grid-row:2;min-width:81px}.chev{grid-column:3;grid-row:1/3}
+.avatar{width:21px;height:21px;border-radius:6px}.avatar svg{width:14px;height:14px}#tasks{padding:0 6px 5px}}
+</style>
+</head>
+<body>
+<main>
+<header class="spread">
+  <div class="brand"><svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="14" fill="#233d8a"/><g fill="none" stroke-width="2.7" stroke-linecap="round"><path stroke="#a4f1db" d="M12 18h23M12 30h23"/><circle cx="15" cy="18" r="4.5" stroke="#a4f1db" fill="#233d8a"/><circle cx="32" cy="30" r="4.5" stroke="#fff" fill="#233d8a"/></g></svg>
+    <div><div class="kicker">AGENT BOARD</div><h1>AI 多任务监控看板</h1></div>
+  </div>
+  <div class="flex"><span class="tag">虚构任务 · 离线演示</span><button id="guide">使用说明</button></div>
+</header>
+<div class="sim spread">
+  <div class="flex"><b>浮岛书展</b><small id="clock">模拟第 0 步</small><span id="signal" class="pulse">模拟更新正常</span></div>
+  <div class="flex"><button id="reset">重置演示</button><button id="toggle">模拟断联</button><button id="advance" class="go">推进一步 →</button></div>
+</div>
+<div id="notice" role="status" aria-live="polite"></div>
+<nav id="stats" aria-label="全局任务统计与快速筛选"></nav>
+<div class="board">
+  <section class="panel" id="list">
+    <div id="listTop" class="spread">
+      <h2>任务列表 <small id="count"></small></h2>
+      <div class="flex"><select id="agent" aria-label="筛选助手"><option value="all">全部助手</option><option>折页</option><option>墨点</option><option>星尺</option></select>
+        <select id="status" aria-label="筛选状态">
+          <option value="all">全部状态</option><option value="running">进行中</option><option value="review">待复核</option><option value="input">待输入</option><option value="exceptions">失败或中断</option><option value="failed">失败</option><option value="stopped">已中断</option><option value="done">已复核</option><option value="unknown">状态未知</option>
+        </select></div>
+    </div>
+    <div id="tasks"></div>
+  </section>
+  <section class="panel" id="detail" aria-label="任务详情" tabindex="-1">
+    <div id="info"></div>
+    <button id="back">↑ 返回任务列表</button>
+  </section>
+</div>
+<footer>这里的助手、任务和事件均为虚构。所有操作只影响本页，刷新即可重置。不会访问设备、账户或工作记录。</footer>
+<dialog id="help" aria-labelledby="helpTitle">
+  <div class="spread"><h2 id="helpTitle">试着管理一场浮岛书展</h2><button id="close">关闭</button></div>
+  <p><b>查看进度</b>　顶部数字统计全部九项任务。点击统计卡可按状态查看全部助手的任务，也可以组合两个下拉框精确筛选。小屏点选一行会跳到详情。</p>
+  <p><b>模拟执行</b>　异常包含失败和中断。每推进一步，所有进行中的任务增加 25 个百分点，到达 100% 后等待复核。任务不会随真实时间变化。待输入任务可使用预设主题继续，异常后可重试。</p>
+  <p><b>逐轮复核</b>　先阅读示例结果，再确认本轮。可以撤销确认。启动新一轮后须重新复核。详情保留最近十二条模拟事件。</p>
+  <p><b>模拟断联</b>　停止显示旧进度，暂时禁用任务操作。恢复后可继续。所有按钮仅改变内存中的示例，不会发送命令或触发系统通知。</p>
+</dialog>
+<noscript>请使用支持 JavaScript 的浏览器打开本地演示文件。</noscript>
+</main>
+<script>
+// 浮岛书展是虚构场景。所有事件均由这份固定样本和页面按钮产生。
+(function () {
+  "use strict";
+
+  const examples = [
+    ["折页", "编写书展开场白", "review", 100, "为浮岛书展写一句面向小读者的问候。", "欢迎登上浮岛，打开一本书，让今天的第一阵风替你翻页。"],
+    ["墨点", "绘制云朵书签", "running", 78, "设计一组适合夹在绘本里的云朵书签。", "完成三款书签草图，分别使用卷云、积云和雨云轮廓。"],
+    ["星尺", "核对展位编号", "failed", 46, "检查示例展位表中是否存在重复编号。", "模拟重试已使用修订表，九个展位的编号均不同。"],
+    ["折页", "拟定故事角标题", "input", 35, "从故事角备选主题中选择一个，再生成标题。", "故事角标题为《一片会旅行的叶子》。"],
+    ["星尺", "检查手册页码", "running", 54, "逐页检查活动手册的页码顺序。", "十二页样稿的页码连续，封面与封底不参与编号。"],
+    ["墨点", "设计集章卡片", "review", 100, "排版三枚纪念印章和一段简短说明。", "卡片预留三枚圆形章位，依次为帆船、树屋、月亮。"],
+    ["墨点", "制作灯塔路标", "stopped", 63, "给阅读区和故事角设计方向标。", "灯塔指向阅读区，纸船指向故事角。"],
+    ["折页", "整理换书角说明", "running", 27, "把换书流程改写成适合孩子阅读的三步说明。", "选一本旧书，写一句寄语，再带走一个新故事。"],
+    ["星尺", "校对邀请卡", "done", 100, "检查邀请卡正反两面的展名。", "两面都使用“浮岛书展”，标点一致。"]
+  ];
+  const names = Object.freeze({
+    running:"进行中", review:"待复核", input:"待输入", failed:"失败",
+    stopped:"已中断", done:"已复核", unknown:"状态未知"
+  });
+  const actions = Object.freeze({
+    running:["finish","stop"], review:["review"], input:["reply"],
+    failed:["restart"], stopped:["restart"], done:["restart","undo"], unknown:[]
+  });
+  Object.values(actions).forEach(Object.freeze);
+
+  function create() {
+    const tasks = examples.map(([agent,title,status,progress,brief,sample],index) => {
+      const start = {running:"正在生成草稿", review:"本轮已完成，等待复核",
+        input:"等待选择故事主题", failed:"发现重复展位编号", stopped:"示例任务中断", done:"已确认本轮结果"};
+      const events = [{tick:0,round:1,text:"开始第 1 轮"}];
+      if (status === "done") events.push({tick:0,round:1,text:"本轮已完成，等待复核"});
+      events.push({tick:0,round:1,text:start[status]});
+      return {id:"F0"+(index+1), agent, title, brief, sample, status, progress, round:1, events};
+    });
+    return {online:true, tick:0, tasks};
+  }
+
+  // 视图仅提供当下可展示的字段。失去模拟更新时隐藏旧进度、结果和事件。
+  function view(state) {
+    return state.tasks.map(t => {
+      const {id,title,agent,brief,round} = t;
+      const status = state.online ? t.status : "unknown";
+      return {id,title,agent,brief,round,status,
+        progress:state.online ? t.progress : null,
+        reviewed:status === "done",
+        result:["review","done"].includes(status) ? t.sample : "",
+        events:state.online ? t.events.map(e=>({...e})) : []};
+    });
+  }
+
+  function update(t,action,tick) {
+    let {status,progress,round} = t;
+    let text;
+    if (action === "advance") {
+      progress = Math.min(100, progress + 25);
+      if (progress === 100) action = "finish";
+      else text = "进度更新至 "+progress+"%";
+    }
+    if (action === "finish") {
+      status = "review"; progress = 100; text = "本轮已完成，等待复核";
+    } else if (action === "review") {
+      status = "done"; text = "已确认本轮结果";
+    } else if (action === "undo") {
+      status = "review"; text = "已撤销本轮复核";
+    } else if (action === "stop") {
+      status = "stopped"; text = "本轮已中断";
+    } else if (action === "reply") {
+      status = "running"; text = "采用示例主题“旅行的叶子”";
+    } else if (action === "restart") {
+      status = "running"; round++; progress = 0;
+      text = "开始第 "+round+" 轮"+(t.status==="failed" ? "，使用修订表" : "");
+    }
+    const events = [...t.events,{tick,round,text}].slice(-12);
+    return {...t,status,progress,round,events};
+  }
+
+  function step(state,action,id) {
+    if (action === "toggle") return {...state,online:!state.online};
+    if (!state.online) return state;
+    if (action === "advance") {
+      const tick = state.tick + 1;
+      const tasks = state.tasks.map(t => t.status==="running" ? update(t,action,tick) : t);
+      return {...state,tick,tasks};
+    }
+    const target = state.tasks.find(t=>t.id===id);
+    if (!target || !actions[target.status].includes(action)) return state;
+    const tasks = state.tasks.map(t => t===target ? update(t,action,state.tick) : t);
+    return {...state,tasks};
+  }
+
+  const api = Object.freeze({create,step,view,names,actions});
+  if (typeof module === "object" && module.exports) module.exports = api;
+  else globalThis.DemoBoard = api;
+})();
+
+</script>
+<script>
+(() => {
+  "use strict";
+  const {create,step,view,names,actions}=globalThis.DemoBoard;
+  const el=id=>document.getElementById(id);
+  const icons={
+    all:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+    running:"M13 2 4 14h7l-1 8 10-13h-8z",
+    review:"M6 5H4v16h16V5h-2 M8 3h8v4H8z M8 14l3 3 5-6",
+    input:"M3 4h18v13H9l-6 4z M7 9h10 M7 13h6",
+    failed:"M12 3 2 21h20z M12 10v4 M12 17v.3",
+    done:"M21 11v1a9 9 0 1 1-5-8 M8 11l4 4 9-10",
+    unknown:"M3 4l18 17 M8 5q8-3 14 4 M2 9q1-1 2-1 M5 13q3-3 6-3 M15 10q3 1 4 3 M8 17q4-3 8 0 M12 21v.1",
+    折页:"M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1z M12 6v14",
+    墨点:"M4 17 17 4l3 3L7 20H4z M13 8l3 3 M3 5h5 M5.5 2.5v5",
+    星尺:"M12 2 15 9l7 3-7 3-3 7-3-7-7-3 7-3z"
+  };
+  const icon=key=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[key]+'"/></svg>';
+  const people={折页:"all",墨点:"input",星尺:"done"};
+  const person=t=>'<span class="person"><span class="avatar '+people[t.agent]+'">'+icon(t.agent)+'</span>'+t.agent+'</span>';
+  const badge=t=>'<span class="state '+t.status+'">'+names[t.status]+'</span>';
+  const progress=t=>t.progress===null ? '<span class="muted">未更新</span>' :
+    '<span class="progress '+t.status+'"><span class="track"><i style="width:'+t.progress+'%"></i></span><em>'+t.progress+'%</em></span>';
+  const labels={finish:"模拟完成",stop:"模拟中断",review:"确认本轮",undo:"撤销复核",
+                restart:"开始新一轮",reply:"采用示例主题"};
+  let state,selected;
+
+  function matches(t,filter) {
+    if (filter==="exceptions") return ["failed","stopped"].includes(t.status);
+    return filter==="all" || filter===t.status;
+  }
+
+  function stats(rows) {
+    const groups=[["all","全部任务","all"],["running","进行中","running"],["review","待复核","review"],
+      ["input","待输入","input"],["exceptions","异常","failed"],["done","已复核","done"]];
+    if (!state.online) groups.splice(1,5,["unknown","状态未知","unknown"]);
+    el("stats").style.gridTemplateColumns=state.online ? "" : "repeat(2,minmax(0,1fr))";
+    el("stats").innerHTML=groups.map(([key,label,tone])=>{
+      const active=el("status").value===key && el("agent").value==="all";
+      const n=rows.filter(t=>matches(t,key)).length;
+      return '<button class="stat '+tone+'" data-filter="'+key+'" aria-pressed="'+active+'">'+
+        icon(tone)+'<span>'+label+'<b>'+n+'</b></span></button>';
+    }).join("");
+  }
+
+  function details(t) {
+    if (!t) {
+      el("info").innerHTML='<p class="empty">当前筛选下没有任务。</p>';
+      return;
+    }
+    const hints={
+      review:["示例结果",t.result], done:["已复核的示例结果",t.result],
+      running:["正在模拟执行","推进一步观察整体进度，或单独模拟完成这项任务。"],
+      input:["等待一个选择","故事角需要一个主题。采用预设的“旅行的叶子”即可继续。"],
+      failed:["编号重复","示例表里有两个展位都叫“云朵三号”。重试将使用修订后的虚构表。"],
+      stopped:["本轮已中断","这轮不会自行推进。重新运行将从零开始。"],
+      unknown:["暂时无法确认","模拟更新已断开。恢复前不显示历史进度、结果和事件。"]
+    };
+    const [label,message]=hints[t.status];
+    const controls=actions[t.status].map((a,i)=>{
+      const caption=a==="restart" && !t.reviewed ? "重试新一轮" : labels[a];
+      return '<button class="'+(i===0?"primary":"")+'" data-action="'+a+'">'+caption+'</button>';
+    }).join("");
+    const history=t.events.slice().reverse().map(e=>'<li><small>第 '+e.tick+' 步 · 第 '+e.round+
+      ' 轮</small><span>'+e.text+'</span></li>').join("");
+    el("info").innerHTML='<div class="spread"><span class="muted">任务详情　'+t.id+'</span>'+badge(t)+'</div>'+
+      '<h2>'+t.title+'</h2><p class="intro">'+t.brief+'</p><div class="spread">'+person(t)+
+      '<span class="muted">第 '+t.round+' 轮</span></div>'+progress(t)+
+      '<div class="sample '+t.status+'"><h3>'+label+'</h3><p>'+message+'</p></div>'+
+      '<div class="actions">'+controls+'</div>'+
+      (history ? '<div class="history"><h3>模拟事件</h3><ol>'+history+'</ol></div>' : "");
+  }
+  function render(note="") {
+    const rows=view(state);
+    const filtered=rows.filter(t=>(el("agent").value==="all" || el("agent").value===t.agent)
+      && matches(t,el("status").value));
+    if (!filtered.some(t=>t.id===selected)) selected=filtered[0]?.id;
+    const item=filtered.find(t=>t.id===selected);
+    const running=rows.some(t=>t.status==="running");
+    el("clock").textContent="模拟第 "+state.tick+" 步";
+    el("signal").className=state.online?"pulse":"pulse dim";
+    el("signal").textContent=state.online?"模拟更新正常":"模拟更新中断";
+    el("advance").disabled=!state.online || !running;
+    el("toggle").textContent=state.online?"模拟断联":"恢复模拟更新";
+    const prompt=running ? "点选任务查看详情，或推进一步更新所有进行中的任务。" :
+      "当前没有进行中的任务。可以处理待输入任务，或重试已中断、失败和已复核的任务。";
+    el("notice").textContent=state.online ? (note||prompt) :
+      "已模拟断联。全部任务的当前状态未知，恢复前无法操作。";
+    el("notice").className=state.online?"":"alert";
+    el("count").textContent=filtered.length+" / "+rows.length;
+    stats(rows);
+    el("tasks").innerHTML=filtered.length ?
+      '<div class="line head" aria-hidden="true"><span>任务</span><span>助手</span><span>状态</span><span>进度</span></div>'+
+      filtered.map(t=>'<button class="line task" data-id="'+t.id+'" aria-pressed="'+(t.id===selected)+'">'+
+        '<span class="title"><small>'+t.id+'</small>'+t.title+'</span>'+person(t)+badge(t)+
+        progress(t)+'<span class="chev" aria-hidden="true">›</span></button>').join("") :
+      '<div class="empty">没有符合条件的任务<button data-clear="yes">清除筛选</button></div>';
+    details(item);
+  }
+  function all() {el("agent").value="all"; el("status").value="all";}
+  function reset() {
+    state=create(); all(); selected=state.tasks[0].id; render();
+  }
+
+  el("tasks").onclick=e=>{
+    const btn=e.target.closest("button");
+    if (!btn) return;
+    if (btn.dataset.clear) {all(); render(); return;}
+    if (!btn.dataset.id) return;
+    selected=btn.dataset.id;
+    render();
+    if (window.innerWidth<=920) {
+      el("detail").focus({preventScroll:true});
+      el("detail").scrollIntoView({block:"start"});
+    } else {
+      el("tasks").querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+    }
+  };
+  el("back").onclick=()=>{
+    el("list").scrollIntoView({block:"start"});
+    el("tasks").querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+  };
+  el("stats").onclick=e=>{
+    const key=e.target.closest("button")?.dataset.filter;
+    if (!key) return;
+    all(); el("status").value=key; render();
+    el("stats").querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+  };
+  el("agent").onchange=el("status").onchange=()=>render();
+  el("info").onclick=e=>{
+    const action=e.target.closest("button")?.dataset.action;
+    if (!action || !selected || !state.online) return;
+    state=step(state,action,selected);
+    const t=view(state).find(row=>row.id===selected);
+    // 留在刚操作的任务，避免筛选变化后误对下一项进行复核。
+    if (!matches(t,el("status").value)) el("status").value="all";
+    render(t.title+" · 第 "+t.round+" 轮 · "+names[t.status]);
+    el("detail").focus({preventScroll:true});
+  };
+  el("advance").onclick=()=>{
+    const before=view(state).filter(t=>t.status==="review").length;
+    state=step(state,"advance");
+    const fresh=view(state).filter(t=>t.status==="review").length-before;
+    render(fresh ? "新增 "+fresh+" 项待复核任务。点击“待复核”查看结果。" : "已推进一步，进行中的任务进度已更新。");
+  };
+  el("toggle").onclick=()=>{
+    state=step(state,"toggle"); all();
+    render("模拟更新已恢复。断联期间没有推进任何任务。");
+  };
+  el("reset").onclick=reset;
+  el("guide").onclick=()=>el("help").showModal();
+  el("close").onclick=()=>el("help").close();
+  reset();
+})();
+
+</script>
+</body>
+</html>
